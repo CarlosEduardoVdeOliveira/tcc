@@ -2,7 +2,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import NetInfo from "@react-native-community/netinfo";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -18,7 +17,7 @@ import {
   View,
 } from "react-native";
 import { z } from "zod";
-import { getBeehive, updateBeehive } from "../../api/beehiveApi.js";
+import { hybridGetBeehive, hybridUpdateBeehive } from "../../api/hybridBeehiveApi.js";
 import Button from "../../components/Button.js";
 import Footer from "../../components/Footer.js";
 import Header from "../../components/Header.js";
@@ -90,13 +89,7 @@ function UpdateBeehive() {
   useEffect(() => {
     async function fetchBeehive() {
       try {
-        const userToken = await AsyncStorage.getItem("user_token");
-        const isConnected = (await NetInfo.fetch()).isConnected;
-
-        if (isConnected) {
-          const response = await getBeehive(id, {
-            headers: { Authorization: `Bearer ${userToken}` },
-          });
+        const response = await hybridGetBeehive(id);
 
           const data = response.data;
           await AsyncStorage.setItem(`beehive_${id}`, JSON.stringify(data));
@@ -113,28 +106,6 @@ function UpdateBeehive() {
           if (data.startDate) {
             setSelectedDate(new Date(data.startDate));
           }
-        } else {
-          const localData = await AsyncStorage.getItem(`beehive_${id}`);
-          if (localData) {
-            const data = JSON.parse(localData);
-            setProducerId(data.producerId);
-            setValue("name", data.name);
-            setValue("typeBeehive", data.typeBeehive);
-            setValue("observations", data.observations || "");
-            setValue("startDate", data.startDate);
-            setValue("status", data.status);
-            setValue("latitude", data.latitude);
-            setValue("longitude", data.longitude);
-            if (data.startDate) {
-              setSelectedDate(new Date(data.startDate));
-            }
-          } else {
-            Alert.alert(
-              "Offline",
-              "Sem conexão e sem dados locais disponíveis."
-            );
-          }
-        }
       } catch (error) {
         console.error("Erro ao carregar colmeia:", error);
         Alert.alert("Erro", "Não foi possível carregar a colmeia.");
@@ -148,32 +119,9 @@ function UpdateBeehive() {
 
   const onSubmit = async (data) => {
     try {
-      const token = await AsyncStorage.getItem("user_token");
-      const isConnected = (await NetInfo.fetch()).isConnected;
-
-      if (isConnected) {
-        await updateBeehive(
-          id,
-          { ...data, producerId },
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
-        );
-        Alert.alert("Sucesso", "Colmeia atualizada com sucesso!");
-        navigation.navigate("(tabs)", { screen: "Beehives" });
-      } else {
-        await AsyncStorage.setItem(
-          `pending_update_beehive_${id}`,
-          JSON.stringify({ ...data, producerId })
-        );
-        Alert.alert(
-          "Offline",
-          "Alteração salva localmente. Será sincronizada quando houver conexão."
-        );
-        navigation.navigate("(tabs)", { screen: "Beehives" });
-      }
+      await hybridUpdateBeehive(id, { ...data, producerId });
+      Alert.alert("Sucesso", "Colmeia salva e será sincronizada quando houver conexão.");
+      navigation.navigate("Beehives");
     } catch (err) {
       console.error("Erro ao atualizar:", err);
       Alert.alert("Erro", "Não foi possível atualizar a colmeia.");

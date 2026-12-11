@@ -48,3 +48,29 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+## Offline storage
+
+The mobile app stores beehives and their activities, food, disease, honey production, and temperature/humidity records in WatermelonDB (SQLite). Writes made without a connection are kept in a local operation queue and sent when connectivity returns. Existing AsyncStorage caches and pending registrations are migrated on launch. A previously authenticated account can sign in offline; new registrations made offline are queued in WatermelonDB, with their password kept in Expo SecureStore until synchronization.
+
+WatermelonDB includes native code, so Expo Go is not supported. Build and run the custom development client:
+
+```bash
+npm install
+npx expo prebuild
+npm run android
+```
+
+After changing WatermelonDB, its Expo config plugin, or the native package versions, rebuild the development client. Run the offline repository unit tests with `npm run test:unit`.
+
+## Google Maps
+
+The account and beehive forms remain usable without Google Maps credentials; they use the device location when available and otherwise keep default coordinates. To enable the interactive map, create a Google Maps Android SDK API key, restrict it to package `com.kabal5.mobile` and your signing certificate, then set `GOOGLE_MAPS_API_KEY` in the environment before rebuilding:
+
+```powershell
+$env:GOOGLE_MAPS_API_KEY = "your-key"
+npx expo prebuild
+npm run android
+```
+
+The key is read by `app.config.js` and is not stored in the source files. A new development build is required for the Android manifest change to take effect.

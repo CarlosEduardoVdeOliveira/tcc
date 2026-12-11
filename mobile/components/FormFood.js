@@ -1,13 +1,11 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useNavigation } from "@react-navigation/native";
 import React, { useEffect, useState } from "react";
 import { Alert, Platform, Text, TouchableOpacity, View } from "react-native";
-import { createFood, updateFood } from "../api/foodApi.js";
+import { hybridCreateFood as createFood, hybridUpdateFood as updateFood } from "../api/hybridFoodApi.js";
 import Button from "./Button.js";
 import GroupInput from "./GroupInput.js";
 
 function FormFood({ beehiveId, onSuccess, editingItem }) {
-  const navigation = useNavigation();
   const [showDatePicker, setShowDatePicker] = useState(false);
 
   const [dateFeeding, setDateFeeding] = useState("");
@@ -64,7 +62,7 @@ function FormFood({ beehiveId, onSuccess, editingItem }) {
 
     try {
       const foodData = {
-        beehiveId: Number(beehiveId),
+        beehiveId: String(beehiveId).startsWith('local_') ? beehiveId : Number(beehiveId),
         dateFeeding,
         typeFood,
         amount: Number(amount),

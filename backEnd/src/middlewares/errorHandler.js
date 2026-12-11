@@ -2,7 +2,7 @@ import logger from '../utils/logger.js';
 import { AppError, ValidationError } from '../utils/errors.js';
 import config from '../config/app.js';
 
-export const errorHandler = (err, req, res, next) => {
+export const errorHandler = (err, req, res, _next) => {
   let error = { ...err };
   error.message = err.message;
 

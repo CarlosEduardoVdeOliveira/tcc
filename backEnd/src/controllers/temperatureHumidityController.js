@@ -1,29 +1,13 @@
-import { PrismaClient } from "../generated/prisma/client.js";
+import database from "../config/database.js";
+import { createIdempotently } from "../utils/idempotentCreate.js";
 
-const prisma = new PrismaClient();
-
-const getAllTemperatureHumidity = async (_req, res) => {
-  try {
-    const temperatureHumidity = await prisma.temperaturesHumidity.findMany();
-    if (!temperatureHumidity || temperatureHumidity.length === 0) {
-      return res.json("Não há temperaturas ou umidades cadastradas");
-    }
-    res.json(temperatureHumidity);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-};
-
-const getTemperatureHumidityByBeehiveId = async (req, res) => {
+const getTemperatureHumidity = async (req, res) => {
   try {
     const { beehiveId } = req.params;
-    if (!beehiveId) {
-      return res.json("Colmeia não encontrada.");
-    }
-    const temperatureHumidity = await prisma.temperaturesHumidity.findMany({
-      where: { beehiveId: Number(beehiveId) },
-    });
-    res.json(temperatureHumidity);
+    if (!beehiveId || isNaN(Number(beehiveId))) return res.status(400).json({ error: "ID inválido" });
+    const prisma = database.getClient();
+    const records = await prisma.temperaturesHumidity.findMany({ where: { beehiveId: Number(beehiveId) } });
+    res.json(records);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -31,10 +15,19 @@ const getTemperatureHumidityByBeehiveId = async (req, res) => {
 
 const createTemperatureHumidity = async (req, res) => {
   try {
-    const temperatureHumidity = await prisma.temperaturesHumidity.create({
-      data: req.body,
-    });
-    res.status(201).json(temperatureHumidity);
+    const prisma = database.getClient();
+    const { beehiveId, dateMeasurement, internalTemperature, externalTemperature, humidityInternal, humidityExternal, clientMutationId } = req.body;
+    if (!beehiveId || !dateMeasurement) return res.status(400).json({ error: "Campos obrigatórios faltando" });
+    const record = await createIdempotently(prisma, "temperaturesHumidity", {
+        beehiveId: Number(beehiveId),
+        dateMeasurement: new Date(dateMeasurement),
+        internalTemperature: parseFloat(internalTemperature),
+        externalTemperature: parseFloat(externalTemperature),
+        humidityInternal: parseFloat(humidityInternal),
+        humidityExternal: parseFloat(humidityExternal),
+        clientMutationId,
+      }, clientMutationId);
+    res.status(201).json(record);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -43,14 +36,22 @@ const createTemperatureHumidity = async (req, res) => {
 const updateTemperatureHumidity = async (req, res) => {
   try {
     const { id } = req.params;
-    const temperatureHumidity = await prisma.temperaturesHumidity.update({
+    if (!id || isNaN(Number(id))) return res.status(400).json({ error: "ID inválido" });
+    const prisma = database.getClient();
+    const existing = await prisma.temperaturesHumidity.findUnique({ where: { id: Number(id) } });
+    if (!existing) return res.status(404).json({ error: "Registro não encontrado" });
+    const { dateMeasurement, internalTemperature, externalTemperature, humidityInternal, humidityExternal } = req.body;
+    const record = await prisma.temperaturesHumidity.update({
       where: { id: Number(id) },
-      data: req.body,
+      data: {
+        ...(dateMeasurement && { dateMeasurement: new Date(dateMeasurement) }),
+        ...(internalTemperature !== undefined && { internalTemperature: parseFloat(internalTemperature) }),
+        ...(externalTemperature !== undefined && { externalTemperature: parseFloat(externalTemperature) }),
+        ...(humidityInternal !== undefined && { humidityInternal: parseFloat(humidityInternal) }),
+        ...(humidityExternal !== undefined && { humidityExternal: parseFloat(humidityExternal) }),
+      },
     });
-    if (!id) {
-      return res.json("Temperatura ou umidade não encontrada");
-    }
-    res.json(temperatureHumidity);
+    res.json(record);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -59,46 +60,46 @@ const updateTemperatureHumidity = async (req, res) => {
 const deleteTemperatureHumidity = async (req, res) => {
   try {
     const { id } = req.params;
-    const temperatureHumidity = await prisma.temperaturesHumidity.delete({
-      where: { id: Number(id) },
-    });
-    if (!id) {
-      return res.json("Temperatura ou umidade não encontradas");
-    }
-    res.json(temperatureHumidity);
+    if (!id || isNaN(Number(id))) return res.status(400).json({ error: "ID inválido" });
+    const prisma = database.getClient();
+    const existing = await prisma.temperaturesHumidity.findUnique({ where: { id: Number(id) } });
+    if (!existing) return res.status(404).json({ error: "Registro não encontrado" });
+    await prisma.temperaturesHumidity.delete({ where: { id: Number(id) } });
+    res.status(204).send();
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 };
+
 const syncTemperatureHumidity = async (req, res) => {
   try {
     const records = req.body;
-
-    if (!Array.isArray(records)) {
-      return res.status(400).json({ error: "Formato inválido. Esperado um array de registros de temperatura/umidade." });
+    if (!Array.isArray(records)) return res.status(400).json({ error: "Esperado array" });
+    const prisma = database.getClient();
+    const results = [];
+    for (const r of records) {
+      const isLocalId = !r.id || String(r.id).startsWith("local_");
+      const { id, ...data } = r;
+      delete data.isLocal;
+      delete data.isSynced;
+      delete data.remoteId;
+      delete data.createdAt;
+      delete data.updatedAt;
+      if (data.dateMeasurement) data.dateMeasurement = new Date(data.dateMeasurement);
+      if (data.beehiveId) data.beehiveId = Number(data.beehiveId);
+      ['internalTemperature','externalTemperature','humidityInternal','humidityExternal'].forEach(k => {
+        if (data[k] !== undefined) data[k] = parseFloat(data[k]);
+      });
+      if (isLocalId) {
+        results.push(await createIdempotently(prisma, "temperaturesHumidity", data, data.clientMutationId));
+      } else {
+        results.push(await prisma.temperaturesHumidity.upsert({ where: { id: Number(id) }, update: data, create: data }));
+      }
     }
-
-    const result = await prisma.$transaction(
-      records.map((record) =>
-        prisma.temperaturesHumidity.upsert({
-          where: { id: record.id || 0 },
-          update: record,
-          create: record,
-        })
-      )
-    );
-
-    res.status(201).json({ message: "Temperaturas e umidades sincronizadas com sucesso", result });
+    res.status(201).json({ message: "Registros sincronizados com sucesso", results });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 };
 
-export default {
-  getAllTemperatureHumidity,
-  getTemperatureHumidityByBeehiveId,
-  createTemperatureHumidity,
-  updateTemperatureHumidity,
-  deleteTemperatureHumidity,
-  syncTemperatureHumidity
-};
+export default { getTemperatureHumidity, createTemperatureHumidity, updateTemperatureHumidity, deleteTemperatureHumidity, syncTemperatureHumidity };

@@ -1,6 +1,5 @@
 import NetInfo from "@react-native-community/netinfo";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { AuthProvider } from "../contexts/auth.js";
 import { useAuth } from "../hooks/useAuth.js";
 
 import { useEffect, useState } from "react";
@@ -77,10 +76,6 @@ function AppRoutes() {
 }
 
 function Index() {
-  return (
-    <AuthProvider>
-      <AppRoutes />
-    </AuthProvider>
-  );
+  return <AppRoutes />;
 }
 export default Index;

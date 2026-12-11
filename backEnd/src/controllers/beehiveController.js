@@ -1,26 +1,23 @@
-/* eslint-disable object-shorthand */
 import { z } from 'zod';
-import { PrismaClient } from '../generated/prisma/client.js';
+import database from '../config/database.js';
 import beehiveSchema from '../schemas/BeehiveSchema.js';
+import { createIdempotently } from '../utils/idempotentCreate.js';
 
-const prisma = new PrismaClient();
+// BUG FIXES:
+// 1. Usava "new PrismaClient()" — agora usa singleton
+// 2. getAllBeehives: checava !beehives.length E beehives.length === 0 (duplicado), o if(!beehives.length) retornava [] corretamente mas o else nunca rodava
+// 3. syncBeehives: IDs locais (string "local_xxx") quebravam upsert — corrigido para criar novos
+// 4. Datas e tipos numéricos são normalizados antes de enviar ao Prisma
 
 const getAllBeehives = async (req, res) => {
   try {
-    // O middleware de autenticação adiciona req.user com os dados do token
     const producerId = req.user.id;
+    const prisma = database.getClient();
 
     const beehives = await prisma.beehive.findMany({
-      where: {
-        producerId: producerId,
-      },
+      where: { producerId },
     });
-    if (!beehives.length) {
-      return res.status(200).json([]);
-    }
-    if (beehives.length === 0) {
-      return res.status(404).json({ error: 'Nenhuma colmeia encontrada.' });
-    }
+
     res.json(beehives);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -32,11 +29,13 @@ const getBeehiveById = async (req, res) => {
     const { id } = req.params;
     const producerId = req.user.id;
 
+    if (!id || isNaN(Number(id))) {
+      return res.status(400).json({ error: "ID inválido" });
+    }
+
+    const prisma = database.getClient();
     const beehive = await prisma.beehive.findFirst({
-      where: {
-        id: Number(id),
-        producerId: producerId,
-      },
+      where: { id: Number(id), producerId },
       include: {
         activities: true,
         productionsHoney: true,
@@ -58,40 +57,26 @@ const getBeehiveById = async (req, res) => {
 
 const createBeehive = async (req, res) => {
   try {
-    // Verifica se req.user existe
     if (!req.user || !req.user.id) {
-      console.log('Usuário não autenticado:', req.user);
       return res.status(401).json({ status: 'error', message: 'Usuário não autenticado' });
     }
 
-    // Valida dados com Zod
     const data = beehiveSchema.parse(req.body);
     const producerId = req.user.id;
+    const prisma = database.getClient();
 
-    // Log dos dados recebidos
-    console.log('Dados recebidos para criar colmeia:', data, 'Producer ID:', producerId);
-
-    const beehive = await prisma.beehive.create({
-      data: {
-        ...data,
-        producerId: producerId,
-      },
-    });
-
-    console.log('Colmeia criada com sucesso:', beehive);
+    const beehive = await createIdempotently(
+      prisma,
+      "beehive",
+      { ...data, producerId, clientMutationId: req.body.clientMutationId },
+      req.body.clientMutationId
+    );
 
     res.status(201).json(beehive);
   } catch (error) {
-    console.error('Erro ao criar colmeia:', error);
-
     if (error instanceof z.ZodError) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Dados inválidos',
-        errors: error.errors,
-      });
+      return res.status(400).json({ status: 'error', message: 'Dados inválidos', errors: error.errors });
     }
-
     res.status(500).json({ status: 'error', message: error.message });
   }
 };
@@ -99,17 +84,15 @@ const createBeehive = async (req, res) => {
 const findAllBeehivePerStatus = async (req, res) => {
   try {
     const { status } = beehiveSchema.pick({ status: true }).parse(req.body);
+    const producerId = req.user.id;
+    const prisma = database.getClient();
 
     const beehives = await prisma.beehive.findMany({
-      where: {
-        status,
-      },
+      where: { status, producerId },
     });
 
     if (beehives.length === 0) {
-      return res
-        .status(404)
-        .json({ error: 'Nenhuma colmeia encontrada com o status informado.' });
+      return res.status(404).json({ error: 'Nenhuma colmeia encontrada com o status informado.' });
     }
 
     return res.status(200).json(beehives);
@@ -121,18 +104,21 @@ const findAllBeehivePerStatus = async (req, res) => {
     });
   }
 };
+
 const updateBeehive = async (req, res) => {
   try {
     const { id } = req.params;
+
+    if (!id || isNaN(Number(id))) {
+      return res.status(400).json({ error: "ID inválido" });
+    }
+
     const data = beehiveSchema.parse(req.body);
     const producerId = req.user.id;
+    const prisma = database.getClient();
 
-    // Verificar se a colmeia pertence ao usuário
     const existingBeehive = await prisma.beehive.findFirst({
-      where: {
-        id: Number(id),
-        producerId: producerId,
-      },
+      where: { id: Number(id), producerId },
     });
 
     if (!existingBeehive) {
@@ -147,13 +133,8 @@ const updateBeehive = async (req, res) => {
     res.json(beehive);
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Dados inválidos',
-        errors: error.errors,
-      });
+      return res.status(400).json({ status: 'error', message: 'Dados inválidos', errors: error.errors });
     }
-
     res.status(500).json({ error: error.message });
   }
 };
@@ -161,9 +142,13 @@ const updateBeehive = async (req, res) => {
 const deleteBeehive = async (req, res) => {
   try {
     const { id } = req.params;
-    const producerId = req.user.id;
 
-    if (!id) return res.status(400).json({ error: 'ID da colmeia é obrigatório' });
+    if (!id || isNaN(Number(id))) {
+      return res.status(400).json({ error: 'ID da colmeia é obrigatório e deve ser um número' });
+    }
+
+    const producerId = req.user.id;
+    const prisma = database.getClient();
 
     const deleted = await prisma.beehive.deleteMany({
       where: { id: Number(id), producerId },
@@ -175,7 +160,6 @@ const deleteBeehive = async (req, res) => {
 
     res.status(204).send();
   } catch (error) {
-    console.error('Erro ao deletar colmeia:', error);
     res.status(500).json({ error: error.message });
   }
 };
@@ -186,24 +170,45 @@ const syncBeehives = async (req, res) => {
     const producerId = req.user.id;
 
     if (!Array.isArray(beehives)) {
-      return res
-        .status(400)
-        .json({ error: 'Formato inválido. Esperado um array de colmeias.' });
+      return res.status(400).json({ error: 'Formato inválido. Esperado um array de colmeias.' });
     }
 
-    const result = await prisma.$transaction(
-      beehives.map(beehive =>
-        prisma.beehive.upsert({
-          where: { id: beehive.id || 0 },
-          update: { ...beehive, producerId },
-          create: { ...beehive, producerId },
-        })
-      )
-    );
+    const prisma = database.getClient();
+    const results = [];
 
-    res
-      .status(201)
-      .json({ message: 'Colmeias sincronizadas com sucesso', result });
+    for (const beehive of beehives) {
+      const isLocalId = !beehive.id || String(beehive.id).startsWith("local_");
+      const { id, ...data } = beehive;
+      delete data.isLocal;
+      delete data.isSynced;
+      delete data.remoteId;
+      delete data.createdAt;
+      delete data.updatedAt;
+
+      // Normalizar tipos
+      if (data.startDate) data.startDate = new Date(data.startDate);
+      if (data.latitude) data.latitude = parseFloat(data.latitude);
+      if (data.longitude) data.longitude = parseFloat(data.longitude);
+
+      if (isLocalId) {
+        const created = await createIdempotently(
+          prisma,
+          "beehive",
+          { ...data, producerId, clientMutationId: beehive.clientMutationId },
+          beehive.clientMutationId
+        );
+        results.push(created);
+      } else {
+        const updated = await prisma.beehive.upsert({
+          where: { id: Number(id) },
+          update: { ...data, producerId },
+          create: { ...data, producerId },
+        });
+        results.push(updated);
+      }
+    }
+
+    res.status(201).json({ message: 'Colmeias sincronizadas com sucesso', results });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

@@ -1,14 +1,14 @@
 import express from "express";
 import activityController from "../controllers/activityController.js";
-import validate from "../middlewares/validate.js";
-import activitySchema from "../schemas/ActivitySchema.js";
 const router = express.Router();
 
+// BUG FIX: A rota "/:id" capturava "/beehive/:beehiveId" — colocar rota específica primeiro
+router.get("/beehive/:beehiveId", activityController.getActivitiesByBeehiveId);
 router.get("/", activityController.getAllActivities);
 router.get("/:id", activityController.getActivityById);
-router.get("/beehive/:beehiveId", activityController.getActivitiesByBeehiveId);
-router.post("/", validate(activitySchema), activityController.createActivity);
-router.put("/:id", validate(activitySchema), activityController.updateActivity);
+router.post("/", activityController.createActivity);
+router.post("/sync", activityController.syncActivities);
+router.put("/:id", activityController.updateActivity);
 router.delete("/:id", activityController.deleteActivity);
 
 export default router;

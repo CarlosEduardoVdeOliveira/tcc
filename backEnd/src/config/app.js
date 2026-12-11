@@ -1,5 +1,4 @@
 import dotenv from 'dotenv';
-
 dotenv.config();
 
 export default {
@@ -13,14 +12,10 @@ export default {
     origin: process.env.CORS_ORIGIN || '*',
     credentials: true,
   },
-  rateLimit: {
-    windowMs: 15 * 60 * 1000, // 15 minutos
-    max: 100, // limite de 100 requisições por IP
-  },
   database: {
     url: process.env.DATABASE_URL,
   },
   security: {
-    bcryptRounds: 12,
+    bcryptRounds: 10,
   },
-}; 
+};

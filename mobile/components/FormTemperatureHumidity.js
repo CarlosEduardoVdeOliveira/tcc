@@ -1,13 +1,11 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useNavigation } from "@react-navigation/native";
 import React, { useEffect, useState } from "react";
 import { Alert, Platform, Text, TouchableOpacity, View } from "react-native";
-import { createTemperatureHumidity, updateTemperatureHumidity } from "../api/temperatureHumidity.js";
+import { hybridCreateTemperatureHumidity as createTemperatureHumidity, hybridUpdateTemperatureHumidity as updateTemperatureHumidity } from "../api/hybridTemperatureHumidityApi.js";
 import Button from "./Button.js";
 import GroupInput from "./GroupInput.js";
 
 function FormTemperatureHumidity({ beehiveId, onSuccess, editingItem }) {
-  const navigation = useNavigation();
   const [showDatePicker, setShowDatePicker] = useState(false);
 
   const [dateMeasurement, setDateMeasurement] = useState("");
@@ -91,7 +89,7 @@ function FormTemperatureHumidity({ beehiveId, onSuccess, editingItem }) {
 
     try {
       const measurementData = {
-        beehiveId: Number(beehiveId),
+        beehiveId: String(beehiveId).startsWith('local_') ? beehiveId : Number(beehiveId),
         dateMeasurement,
         internalTemperature: Number(internalTemperature),
         humidityInternal: Number(humidityInternal),

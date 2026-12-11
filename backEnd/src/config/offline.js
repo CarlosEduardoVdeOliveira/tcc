@@ -172,7 +172,7 @@ export const saveDataToCache = (key, data) => {
     };
     
     // Verificar tamanho do cache
-    const totalSize = Object.values(cache).reduce((sum, item) => sum + item.size, 0);
+    let totalSize = Object.values(cache).reduce((sum, item) => sum + item.size, 0);
     const maxSizeBytes = OFFLINE_CONFIG.maxCacheSize * 1024 * 1024;
     
     if (totalSize > maxSizeBytes) {

@@ -3,18 +3,18 @@ import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useCallback, useLayoutEffect, useState } from "react";
 import { Dimensions, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { getBeehives } from "../../api/beehiveApi.js";
+import { hybridGetBeehives } from "../../api/hybridBeehiveApi.js";
+import { offlineGetBeehives } from "../../api/offlineApi.js";
 import CardAdd from "../../components/CardAdd.js";
 import CardBeehive from "../../components/CardBeehive.js";
 import Footer from "../../components/Footer.js";
 import Header from "../../components/Header.js";
+import { filterBeehivesForProducer, withTimeout } from "../../utils/beehiveList.js";
 
 const { width } = Dimensions.get("window");
 
 function Beehives() {
   const [beehives, setBeehives] = useState([]);
-  const [userId, setUserId] = useState(null);
-  const [userToken, setUserToken] = useState(null);
   const [loading, setLoading] = useState(true);
   const navigation = useNavigation();
 
@@ -36,18 +36,34 @@ function Beehives() {
           }
 
           const userObj = JSON.parse(userString);
-          setUserId(userObj.id);
-          setUserToken(token);
 
-          const response = await getBeehives({
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          });
+          // Exibe WatermelonDB/cache imediatamente para evitar carregamento
+          // infinito quando a rede informa conectividade sem alcançar a API.
+          let userBeehives = [];
+          try {
+            const localResponse = await offlineGetBeehives();
+            userBeehives = filterBeehivesForProducer(localResponse?.data, userObj.id);
+          } catch (localError) {
+            console.warn("Falha ao ler colmeias locais:", localError.message);
+          }
 
-          const userBeehives = response.data.filter(
-            (b) => b.producerId === userObj.id
+          if (userBeehives.length === 0) {
+            const cachedBeehives = await AsyncStorage.getItem(`beehives_${userObj.id}`);
+            if (cachedBeehives) {
+              userBeehives = filterBeehivesForProducer(JSON.parse(cachedBeehives), userObj.id);
+            }
+          }
+
+          setBeehives(userBeehives);
+          setLoading(false);
+
+          const response = await withTimeout(
+            hybridGetBeehives(),
+            8000,
+            "A atualização das colmeias demorou muito"
           );
+
+          userBeehives = filterBeehivesForProducer(response?.data, userObj.id);
 
           await AsyncStorage.setItem(
             `beehives_${userObj.id}`,
@@ -65,6 +81,8 @@ function Beehives() {
             );
             if (cachedBeehives) {
               setBeehives(JSON.parse(cachedBeehives));
+            } else {
+              setBeehives([]);
             }
           } catch (cacheError) {
             console.error("Erro ao acessar cache de colmeias:", cacheError);

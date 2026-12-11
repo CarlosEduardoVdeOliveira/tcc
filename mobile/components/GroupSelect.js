@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { FlatList, Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import Icon from "react-native-vector-icons/Ionicons";
+import Icon from "@expo/vector-icons/Ionicons";
 
 function GroupSelect({ label, value, onValueChange, options, placeholder = "Selecione uma opção" }) {
   const [modalVisible, setModalVisible] = useState(false);

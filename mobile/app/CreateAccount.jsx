@@ -1,9 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useNavigation } from "@react-navigation/native";
-import * as Location from "expo-location";
 import { Eye, EyeOff } from "lucide-react-native";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
   Alert,
@@ -18,13 +17,13 @@ import {
   TouchableWithoutFeedback,
   View,
 } from "react-native";
-import MapView, { Marker } from "react-native-maps";
-import Icon from "react-native-vector-icons/Ionicons";
+import Icon from "@expo/vector-icons/Ionicons";
 import { z } from "zod";
 import { createUser } from "../api/userApi.js";
 import Button from "../components/Button.js";
 import Footer from "../components/Footer.js";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import Map from "../components/Map.js";
+import { queueOfflineRegistration } from "../utils/offlineRegistration.js";
 
 const isValidCpfCnpj = (value) => {
   const onlyNumbers = value.replace(/\D/g, "");
@@ -49,10 +48,6 @@ const schema = z.object({
 function CreateAccount() {
   const [viewPassword, setViewPassword] = useState(true);
   const [, setPassword] = useState("");
-  const [coords, setCoords] = useState({
-    latitude: -15.7801,
-    longitude: -47.9292,
-  });
   const [showStatusPicker, setShowStatusPicker] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState("");
@@ -81,29 +76,6 @@ function CreateAccount() {
     navigation.setOptions({ headerShown: false });
   }, [navigation]);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== "granted") {
-          Alert.alert(
-            "Permissão negada",
-            "Não foi possível obter a localização."
-          );
-          return;
-        }
-
-        const location = await Location.getCurrentPositionAsync({});
-        const { latitude, longitude } = location.coords;
-        setCoords({ latitude, longitude });
-        setValue("latitude", latitude);
-        setValue("longitude", longitude);
-      } catch (error) {
-        console.error("Erro ao obter localização:", error);
-      }
-    })();
-  }, [setValue]);
-
   const onSubmit = async (data) => {
     try {
       await createUser(data);
@@ -111,15 +83,20 @@ function CreateAccount() {
       navigation.navigate("Login");
     } catch (err) {
       console.error("Erro ao criar conta:", err);
-      // Salva os dados localmente em caso de erro de rede
+      const status = err.response?.status;
+      if (status && status < 500) {
+        Alert.alert(
+          "Não foi possível criar a conta",
+          err.response?.data?.message || err.response?.data?.error || "Verifique os dados e tente novamente."
+        );
+        return;
+      }
+
       try {
-        const pendingUsersJson = await AsyncStorage.getItem("pending_users");
-        const pendingUsers = pendingUsersJson ? JSON.parse(pendingUsersJson) : [];
-        pendingUsers.push(data);
-        await AsyncStorage.setItem("pending_users", JSON.stringify(pendingUsers));
+        await queueOfflineRegistration(data);
         Alert.alert(
           "Offline",
-          "Sem conexão. Os dados foram salvos localmente e serão enviados quando possível."
+          "Conta salva com segurança neste aparelho. Você já pode entrar offline; o cadastro será enviado quando a conexão voltar."
         );
         navigation.navigate("Login");
       } catch (localError) {
@@ -127,13 +104,6 @@ function CreateAccount() {
         Alert.alert("Erro", "Falha ao criar conta e salvar localmente.");
       }
     }
-  };
-
-  const handleMapPress = (event) => {
-    const { latitude, longitude } = event.nativeEvent.coordinate;
-    setCoords({ latitude, longitude });
-    setValue("latitude", latitude);
-    setValue("longitude", longitude);
   };
 
   const handleStatusSelect = (status) => {
@@ -316,23 +286,15 @@ function CreateAccount() {
             {/* Mapa */}
             <View style={styles.mapContainer}>
               <Text style={styles.label}>Localização</Text>
-              <MapView
-                style={styles.map}
-                initialRegion={{
-                  latitude: coords.latitude,
-                  longitude: coords.longitude,
-                  latitudeDelta: 0.0922,
-                  longitudeDelta: 0.0421,
+              <Map
+                latitude={null}
+                longitude={null}
+                onSelectLocation={([latitude, longitude]) => {
+                  setValue("latitude", latitude);
+                  setValue("longitude", longitude);
                 }}
-                onPress={handleMapPress}
-              >
-                <Marker
-                  coordinate={{
-                    latitude: coords.latitude,
-                    longitude: coords.longitude,
-                  }}
-                />
-              </MapView>
+                style={styles.map}
+              />
               {errors.latitude && (
                 <Text style={styles.error}>{errors.latitude.message}</Text>
               )}

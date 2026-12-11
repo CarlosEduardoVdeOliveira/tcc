@@ -19,7 +19,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Icon from "react-native-vector-icons/Ionicons";
+import Icon from "@expo/vector-icons/Ionicons";
 import { z } from "zod";
 import { getUser, updateUser } from "../../api/userApi.js";
 import Button from "../../components/Button.js";
@@ -276,7 +276,7 @@ function UpdateProfile() {
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
-      <Header pathName="Beehives" title="Editar Perfil" />
+      <Header pathName="Profile" title="Editar Perfil" />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}

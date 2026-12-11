@@ -2,5 +2,7 @@
 /node_modules
 */.env
 .env
-*/.history
-.history
+*/.history/
+.history/
+*/.expo/
+.expo/

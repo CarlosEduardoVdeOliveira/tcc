@@ -35,7 +35,7 @@ const DebugAuth = () => {
       await AsyncStorage.removeItem('user');
       Alert.alert('Sucesso', 'Dados de autenticação removidos');
       checkAuthStatus();
-    } catch (error) {
+    } catch (_error) {
       Alert.alert('Erro', 'Falha ao limpar dados');
     }
   };

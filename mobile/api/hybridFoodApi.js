@@ -1,74 +1,50 @@
-import { isOfflineMode } from "../utils/config.js";
-import {
-  createFood,
-  deleteFood,
-  getFood,
-  updateFood
-} from "./foodApi.js";
-import {
-  offlineCreateFood,
-  offlineDeleteFood,
-  offlineGetFood,
-  offlineUpdateFood
-} from "./offlineApi.js";
+import { offlineCreateFood, offlineDeleteFood, offlineGetFood, offlineUpdateFood } from "./offlineApi.js";
+import { createFood, deleteFood, getFood, updateFood } from "./foodApi.js";
+import syncService from "../utils/syncService.js";
+import { cacheResponse, removeCached } from "./offlineCache.js";
+import { createHybridRecord } from "./hybridCreate.js";
 
-// API híbrida para alimentação
 export const hybridGetFood = async (beehiveId) => {
   try {
-    if (isOfflineMode()) {
-      console.log("Modo offline: buscando alimentação localmente");
-      return await offlineGetFood(beehiveId);
-    } else {
-      console.log("Modo online: buscando alimentação da API");
-      return await getFood(beehiveId);
-    }
-  } catch (error) {
-    console.log("Erro na API, usando modo offline:", error.message);
-    return await offlineGetFood(beehiveId);
-  }
+    if (!syncService.isConnected()) return await offlineGetFood(beehiveId);
+    return await cacheResponse('foods', await getFood(beehiveId), beehiveId);
+  } catch (error) { if (error.response) throw error; return await offlineGetFood(beehiveId); }
 };
 
 export const hybridCreateFood = async (data) => {
-  try {
-    if (isOfflineMode()) {
-      console.log("Modo offline: criando alimentação localmente");
-      return await offlineCreateFood(data);
-    } else {
-      console.log("Modo online: criando alimentação na API");
-      return await createFood(data);
-    }
-  } catch (error) {
-    console.log("Erro na API, usando modo offline:", error.message);
-    return await offlineCreateFood(data);
-  }
+  return createHybridRecord({ type: "CREATE_FOOD", table: "foods", data, onlineCreate: createFood, offlineCreate: offlineCreateFood });
 };
 
 export const hybridUpdateFood = async (data, id) => {
   try {
-    if (isOfflineMode()) {
-      console.log("Modo offline: atualizando alimentação localmente");
-      return await offlineUpdateFood(data, id);
-    } else {
-      console.log("Modo online: atualizando alimentação na API");
-      return await updateFood(data, id);
+    if (!syncService.isConnected()) {
+      const result = await offlineUpdateFood(data, id);
+      await syncService.addPendingOperation("UPDATE_FOOD", data, id);
+      return result;
     }
+    return await cacheResponse('foods', await updateFood(data, id), data.beehiveId);
   } catch (error) {
-    console.log("Erro na API, usando modo offline:", error.message);
-    return await offlineUpdateFood(data, id);
+    if (error.response) throw error;
+    const result = await offlineUpdateFood(data, id);
+    await syncService.addPendingOperation("UPDATE_FOOD", data, id);
+    return result;
   }
 };
 
 export const hybridDeleteFood = async (id) => {
   try {
-    if (isOfflineMode()) {
-      console.log("Modo offline: removendo alimentação localmente");
-      return await offlineDeleteFood(id);
-    } else {
-      console.log("Modo online: removendo alimentação na API");
-      return await deleteFood(id);
+    if (!syncService.isConnected()) {
+      const result = await offlineDeleteFood(id);
+      await syncService.addPendingOperation("DELETE_FOOD", null, id);
+      return result;
     }
+    const result = await deleteFood(id);
+    await removeCached('foods', id);
+    return result;
   } catch (error) {
-    console.log("Erro na API, usando modo offline:", error.message);
-    return await offlineDeleteFood(id);
+    if (error.response) throw error;
+    const result = await offlineDeleteFood(id);
+    await syncService.addPendingOperation("DELETE_FOOD", null, id);
+    return result;
   }
-}; 
+};

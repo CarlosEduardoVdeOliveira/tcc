@@ -1,13 +1,11 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useNavigation } from "@react-navigation/native";
 import React, { useEffect, useState } from "react";
 import { Alert, Platform, Text, TouchableOpacity, View } from "react-native";
-import { createDisease, updateDisease } from "../api/diseaseApi.js";
+import { hybridCreateDisease as createDisease, hybridUpdateDisease as updateDisease } from "../api/hybridDiseaseApi.js";
 import Button from "./Button.js";
 import GroupInput from "./GroupInput.js";
 
 function FormDisease({ beehiveId, onSuccess, editingItem }) {
-  const navigation = useNavigation();
   const [showDatePicker, setShowDatePicker] = useState(false);
 
   const [dateDiagnosis, setDateDiagnosis] = useState("");
@@ -58,7 +56,7 @@ function FormDisease({ beehiveId, onSuccess, editingItem }) {
 
     try {
       const diseaseData = {
-        beehiveId: Number(beehiveId),
+        beehiveId: String(beehiveId).startsWith('local_') ? beehiveId : Number(beehiveId),
         dateDiagnosis,
         diseasePrague,
         treatment,

@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { CommonActions, useNavigation } from "@react-navigation/native";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useNavigation } from "@react-navigation/native";
+import { useContext, useEffect, useLayoutEffect, useState } from "react";
 import {
   Alert,
   ScrollView,
@@ -9,17 +9,19 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Icon from "react-native-vector-icons/Ionicons";
+import Icon from "@expo/vector-icons/Ionicons";
 import NetInfo from "@react-native-community/netinfo";
 import { getUser } from "../../api/userApi.js";
 import Footer from "../../components/Footer.js";
 import Header from "../../components/Header.js";
 import { formatDate } from "../../utils/formatDate.js";
+import { AuthContext } from "../../contexts/auth.js";
 
 function Profile() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const navigation = useNavigation();
+  const { signout } = useContext(AuthContext);
 
   useEffect(() => {
   const loadUser = async () => {
@@ -33,28 +35,20 @@ function Profile() {
         return;
       }
 
+      const cachedUser = JSON.parse(userJson);
       const isConnected = (await NetInfo.fetch()).isConnected;
 
       if (isConnected) {
-        // Tenta buscar da API
-        const response = await getUser();
-        if (response) {
+        try {
+          const response = await getUser(cachedUser.id);
           setUser(response);
           await AsyncStorage.setItem("user", JSON.stringify(response));
-        } else {
-          throw new Error("Falha ao obter dados do usuário na API.");
+        } catch (error) {
+          console.warn("[Profile] API indisponível; usando perfil local:", error.message);
+          setUser(cachedUser);
         }
       } else {
-        // Sem conexão: carrega do cache local
-        const localUser = await AsyncStorage.getItem("user");
-        if (localUser) {
-          setUser(JSON.parse(localUser));
-        } else {
-          Alert.alert(
-            "Modo Offline",
-            "Sem conexão e nenhum dado de usuário encontrado localmente."
-          );
-        }
+        setUser(cachedUser);
       }
     } catch (error) {
       console.error("Erro ao buscar usuário:", error);
@@ -79,22 +73,22 @@ function Profile() {
   }, [navigation]);
 
   const logOut = async () => {
-    await AsyncStorage.removeItem("user_token");
-    await AsyncStorage.removeItem("user");
-    navigation.dispatch(
-      CommonActions.reset({
-        index: 0,
-        routes: [{ name: "Login" }],
-      })
-    );
+    await signout();
+    let currentNavigation = navigation;
+    while (currentNavigation) {
+      const routeNames = currentNavigation.getState?.().routeNames || [];
+      if (routeNames.includes("Home")) break;
+      if (routeNames.includes("index")) {
+        currentNavigation.navigate("index");
+        break;
+      }
+      currentNavigation = currentNavigation.getParent?.();
+    }
   };
 
   const updateProfile = () => {
     if (!user?.id) return;
-    navigation.navigate("(tabs)", {
-      screen: "UpdateProfile",
-      params: { id: user.id },
-    });
+    navigation.navigate("UpdateProfile", { id: user.id });
   };
 
   if (loading) {

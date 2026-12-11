@@ -7,7 +7,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Icon from "react-native-vector-icons/Ionicons";
+import { ArrowLeft, UserRound } from "lucide-react-native";
 
 function Header({ pathName, title, subtitle }) {
   const navigation = useNavigation();
@@ -19,35 +19,46 @@ function Header({ pathName, title, subtitle }) {
   StatusBar.setBarStyle("dark-content");
 
   const handleBack = () => {
-    if (pathName && pathName !== "/") {
+    if (pathName) {
       navigation.navigate(pathName);
-    } else {
+    } else if (navigation.canGoBack()) {
       navigation.goBack();
+    } else {
+      navigation.navigate("Beehives");
     }
   };
-  const routes = ["Beehives", "Home", "/"];
+  const isRootRoute = ["Beehives", "Home", "index", "/"].includes(route.name);
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <View style={styles.headerWrapper}>
         <View style={styles.header}>
-          {userToken && !routes.includes(route.name) ? (
-            <TouchableOpacity onPress={handleBack} style={styles.iconButton}>
-              <Icon name="arrow-back" size={24} color="#fff" />
+          {userToken && !isRootRoute ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Voltar"
+              hitSlop={8}
+              onPress={handleBack}
+              style={styles.iconButton}
+            >
+              <ArrowLeft size={24} color="#fff" />
             </TouchableOpacity>
           ) : (
             <View style={styles.placeholder} />
           )}
 
-          {userToken && route.name !== "Profile" ? (
-            <TouchableOpacity
-              onPress={() => navigation.navigate("Profile")}
-              style={styles.profileButton}
-            >
-              <Icon name="person" size={24} color="#fff" />
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.placeholder} />
-          )}
+          <View style={styles.actions}>
+            {userToken && route.name !== "Profile" ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Abrir perfil"
+                hitSlop={8}
+                onPress={() => navigation.navigate("Profile")}
+                style={styles.profileButton}
+              >
+                <UserRound size={24} color="#fff" />
+              </TouchableOpacity>
+            ) : null}
+          </View>
         </View>
         {(title || subtitle) && (
           <View style={styles.textContainer}>
@@ -106,6 +117,11 @@ const styles = StyleSheet.create({
     padding: 8,
     borderRadius: 20,
     backgroundColor: "rgba(255, 255, 255, 0.2)",
+  },
+  actions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   placeholder: {
     width: 40,

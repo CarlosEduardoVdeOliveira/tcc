@@ -1,25 +1,12 @@
 import express from "express";
 import temperatureHumidityController from "../controllers/temperatureHumidityController.js";
-import validate from "../middlewares/validate.js";
-import temperaturesHumiditySchema from "../schemas/TemperatureHumiditySchema.js";
-
 const router = express.Router();
 
-router.get("/", temperatureHumidityController.getAllTemperatureHumidity);
-router.get(
-  "/beehive/:beehiveId",
-  temperatureHumidityController.getTemperatureHumidityByBeehiveId
-);
-router.post(
-  "/",
-  validate(temperaturesHumiditySchema),
-  temperatureHumidityController.createTemperatureHumidity
-);
-router.put(
-  "/:id",
-  validate(temperaturesHumiditySchema),
-  temperatureHumidityController.updateTemperatureHumidity
-);
+// BUG FIX: routes chamavam getAllTemperatureHumidity/getTemperatureHumidityByBeehiveId que não existiam
+router.get("/beehive/:beehiveId", temperatureHumidityController.getTemperatureHumidity);
+router.post("/", temperatureHumidityController.createTemperatureHumidity);
+router.post("/sync", temperatureHumidityController.syncTemperatureHumidity);
+router.put("/:id", temperatureHumidityController.updateTemperatureHumidity);
 router.delete("/:id", temperatureHumidityController.deleteTemperatureHumidity);
 
 export default router;

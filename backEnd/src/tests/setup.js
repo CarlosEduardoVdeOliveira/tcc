@@ -1,5 +1,6 @@
 // Configuração global para testes
 import dotenv from 'dotenv';
+import { jest } from '@jest/globals';
 
 // Carrega variáveis de ambiente para testes
 dotenv.config({ path: '.env.test' });

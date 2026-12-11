@@ -29,7 +29,25 @@ function Login() {
   const handleLogin = async () => {
     const result = await signin(email, password);
     if (result.success) {
-      navigation.navigate("(tabs)", { screen: "Beehives" }); // ajuste conforme a sua rota
+      if (result.offlineReady === false) {
+        Alert.alert(
+          "Login realizado",
+          "O acesso online funcionou, mas o acesso offline não foi preparado neste aparelho. Atualize o aplicativo e faça login online novamente."
+        );
+      }
+      // AppRoutes switches to its authenticated screens from AuthContext.
+      // If this screen was opened as a top-level Expo Router route, return to
+      // index so that the same authenticated navigator is shown there.
+      let currentNavigation = navigation;
+      while (currentNavigation) {
+        const routeNames = currentNavigation.getState?.().routeNames || [];
+        if (routeNames.includes("Beehives")) break;
+        if (routeNames.includes("index")) {
+          currentNavigation.navigate("index");
+          break;
+        }
+        currentNavigation = currentNavigation.getParent?.();
+      }
     } else {
       Alert.alert("Erro", result.message);
     }

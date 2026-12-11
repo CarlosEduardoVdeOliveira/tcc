@@ -16,9 +16,9 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Icon from "react-native-vector-icons/Ionicons";
+import Icon from "@expo/vector-icons/Ionicons";
 import { z } from "zod";
-import { createBeehive } from "../../api/beehiveApi.js";
+import { hybridCreateBeehive } from "../../api/hybridBeehiveApi.js";
 import Button from "../../components/Button.js";
 import Footer from "../../components/Footer.js";
 import Header from "../../components/Header.js";
@@ -137,8 +137,8 @@ function CreateBeehive() {
       createdAt: new Date().toISOString(),
     };
 
+    await hybridCreateBeehive(beehiveData);
     if (isConnected) {
-      await createBeehive(beehiveData);
       Alert.alert("Sucesso", "Colmeia criada com sucesso!", [
         {
           text: "OK",
@@ -146,12 +146,6 @@ function CreateBeehive() {
         },
       ]);
     } else {
-      // Salva no AsyncStorage para sincronizar depois
-      const saved = await AsyncStorage.getItem("offline_beehives");
-      const parsed = saved ? JSON.parse(saved) : [];
-      parsed.push(beehiveData);
-      await AsyncStorage.setItem("offline_beehives", JSON.stringify(parsed));
-
       Alert.alert("Modo offline", "Colmeia salva localmente e será sincronizada quando houver conexão.", [
         {
           text: "OK",

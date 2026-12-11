@@ -1,42 +1,34 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
 import { getApiUrl } from "../utils/config.js";
 
 const baseURL = getApiUrl();
-console.log("=== API CONFIG DEBUG ===");
-console.log("BaseURL configurada:", baseURL);
 
 export const Api = axios.create({
-  baseURL: "http://192.168.15.22:3000/api/v1",
+  baseURL,
   timeout: 10000,
 });
 
-// Adicionar interceptor para logs
+// BUG FIX: Interceptor de request — adiciona token automaticamente (antes cada arquivo repetia essa lógica)
 Api.interceptors.request.use(
-  (config) => {
-    console.log("=== REQUEST INTERCEPTOR ===");
-    console.log("URL completa:", config.baseURL + config.url);
-    console.log("Método:", config.method);
-    console.log("Headers:", config.headers);
-    console.log("Data:", config.data);
+  async (config) => {
+    const token = await AsyncStorage.getItem("user_token");
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
     return config;
   },
-  (error) => {
-    console.error("Erro no interceptor de request:", error);
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
+// BUG FIX: Interceptor de response — trata erros de autenticação globalmente
 Api.interceptors.response.use(
-  (response) => {
-    console.log("=== RESPONSE INTERCEPTOR ===");
-    console.log("Status:", response.status);
-    console.log("Data:", response.data);
-    return response;
-  },
-  (error) => {
-    console.error("=== RESPONSE ERROR INTERCEPTOR ===");
-    console.error("Erro na resposta:", error.response?.data);
-    console.error("Status:", error.response?.status);
+  (response) => response,
+  async (error) => {
+    if (error.response?.status === 401) {
+      // Token expirado — limpar dados de auth
+      await AsyncStorage.multiRemove(["user_token", "user"]);
+    }
     return Promise.reject(error);
   }
 );

@@ -1,32 +1,12 @@
 import express from "express";
 import productionHoneyController from "../controllers/productionHoneyController.js";
-import validate from "../middlewares/validate.js";
-import productionHoneySchema from "../schemas/ProductionHoneySchema.js";
-
 const router = express.Router();
 
-router.get("/", productionHoneyController.getAllProductionsHoney);
-router.get("/:id", productionHoneyController.getProductionHoneyById);
-router.get(
-  "/beehive/:beehiveId",
-  productionHoneyController.getProductionsHoneyByBeehiveId
-);
-router.post(
-  "/",
-  validate(productionHoneySchema),
-
-  productionHoneyController.createProductionHoney
-);
-router.put(
-  "/:id",
-  validate(productionHoneySchema),
-
-  productionHoneyController.updateProductionHoney
-);
-router.delete(
-  "/:id",
-
-  productionHoneyController.deleteProductionHoney
-);
+// BUG FIX: routes chamavam getAllProductionsHoney/getProductionHoneyById/getProductionsHoneyByBeehiveId que não existiam
+router.get("/beehive/:beehiveId", productionHoneyController.getProductionHoney);
+router.post("/", productionHoneyController.createProductionHoney);
+router.post("/sync", productionHoneyController.syncProductionsHoney);
+router.put("/:id", productionHoneyController.updateProductionHoney);
+router.delete("/:id", productionHoneyController.deleteProductionHoney);
 
 export default router;

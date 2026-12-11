@@ -13,20 +13,14 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import Icon from "react-native-vector-icons/Ionicons";
+import Icon from "@expo/vector-icons/Ionicons";
 
-import { deleteActivity, getActivity } from "../../api/activityApi.js";
-import { deleteBeehive, getBeehive } from "../../api/beehiveApi.js";
-import { deleteDisease, getDisease } from "../../api/diseaseApi.js";
-import { deleteFood, getFood } from "../../api/foodApi.js";
-import {
-  deleteProductionHoney,
-  getProductionHoney,
-} from "../../api/productionHoneyApi.js";
-import {
-  deleteTemperatureHumidity,
-  getTemperatureHumidity,
-} from "../../api/temperatureHumidity.js";
+import { hybridDeleteActivity as deleteActivity, hybridGetActivity as getActivity } from "../../api/hybridActivityApi.js";
+import { hybridDeleteBeehive as deleteBeehive, hybridGetBeehive as getBeehive } from "../../api/hybridBeehiveApi.js";
+import { hybridDeleteDisease as deleteDisease, hybridGetDisease as getDisease } from "../../api/hybridDiseaseApi.js";
+import { hybridDeleteFood as deleteFood, hybridGetFood as getFood } from "../../api/hybridFoodApi.js";
+import { hybridDeleteProductionHoney as deleteProductionHoney, hybridGetProductionHoney as getProductionHoney } from "../../api/hybridProductionHoneyApi.js";
+import { hybridDeleteTemperatureHumidity as deleteTemperatureHumidity, hybridGetTemperatureHumidity as getTemperatureHumidity } from "../../api/hybridTemperatureHumidityApi.js";
 
 import Footer from "../../components/Footer.js";
 import FormActivity from "../../components/FormActivity.js";
@@ -38,6 +32,7 @@ import Header from "../../components/Header.js";
 import Map from "../../components/Map.js";
 import Modal from "../../components/Modal.js";
 import { formatDate } from "../../utils/formatDate.js";
+import { removeCachedBeehive } from "../../utils/beehiveList.js";
 
 // Função para formatar qualidade para exibição
 const formatQuality = (quality) => {
@@ -56,7 +51,6 @@ function BeehiveDetails() {
   const [editingItem, setEditingItem] = useState(null);
 
   // Estados para paginação
-  const [currentPage, setCurrentPage] = useState(1);
   const [activitiesPage, setActivitiesPage] = useState(1);
   const [foodsPage, setFoodsPage] = useState(1);
   const [diseasesPage, setDiseasesPage] = useState(1);
@@ -212,12 +206,33 @@ function BeehiveDetails() {
   const handleDelete = async (itemId, deleteFunc) => {
     try {
       await deleteFunc(itemId);
-      // Recarregar dados
-      setLoading(true);
-      setBeehive(null);
     } catch (error) {
       console.error("Erro ao deletar:", error);
+      Alert.alert("Erro", "Não foi possível excluir a colmeia.");
+      return;
     }
+
+    try {
+      const userJson = await AsyncStorage.getItem("user");
+      const user = userJson ? JSON.parse(userJson) : null;
+      if (user?.id != null) {
+        await removeCachedBeehive(AsyncStorage, user.id, itemId);
+      }
+
+      await AsyncStorage.multiRemove([
+        `beehive_${itemId}`,
+        `activities_${itemId}`,
+        `foods_${itemId}`,
+        `diseases_${itemId}`,
+        `productionHoneys_${itemId}`,
+        `temperatureHumidities_${itemId}`,
+      ]);
+    } catch (error) {
+      console.warn("Erro limpando cache da colmeia excluída:", error);
+    }
+
+    if (navigation.canGoBack()) navigation.goBack();
+    else navigation.navigate("Beehives");
   };
 
   const handleDeleteActivity = async (activityId) => {

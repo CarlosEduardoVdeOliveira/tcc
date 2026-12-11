@@ -1,74 +1,50 @@
-import { isOfflineMode } from "../utils/config.js";
-import {
-  createTemperatureHumidity,
-  deleteTemperatureHumidity,
-  getTemperatureHumidity,
-  updateTemperatureHumidity
-} from "./temperatureHumidity.js";
-import {
-  offlineCreateTemperatureHumidity,
-  offlineDeleteTemperatureHumidity,
-  offlineGetTemperatureHumidity,
-  offlineUpdateTemperatureHumidity
-} from "./offlineApi.js";
+import { offlineCreateTemperatureHumidity, offlineDeleteTemperatureHumidity, offlineGetTemperatureHumidity, offlineUpdateTemperatureHumidity } from "./offlineApi.js";
+import { createTemperatureHumidity, deleteTemperatureHumidity, getTemperatureHumidity, updateTemperatureHumidity } from "./temperatureHumidity.js";
+import syncService from "../utils/syncService.js";
+import { cacheResponse, removeCached } from "./offlineCache.js";
+import { createHybridRecord } from "./hybridCreate.js";
 
-// API híbrida para temperatura e umidade
 export const hybridGetTemperatureHumidity = async (beehiveId) => {
   try {
-    if (isOfflineMode()) {
-      console.log("Modo offline: buscando temperatura/umidade localmente");
-      return await offlineGetTemperatureHumidity(beehiveId);
-    } else {
-      console.log("Modo online: buscando temperatura/umidade da API");
-      return await getTemperatureHumidity(beehiveId);
-    }
-  } catch (error) {
-    console.log("Erro na API, usando modo offline:", error.message);
-    return await offlineGetTemperatureHumidity(beehiveId);
-  }
+    if (!syncService.isConnected()) return await offlineGetTemperatureHumidity(beehiveId);
+    return await cacheResponse('temperature_humidity', await getTemperatureHumidity(beehiveId), beehiveId);
+  } catch (error) { if (error.response) throw error; return await offlineGetTemperatureHumidity(beehiveId); }
 };
 
 export const hybridCreateTemperatureHumidity = async (data) => {
-  try {
-    if (isOfflineMode()) {
-      console.log("Modo offline: criando temperatura/umidade localmente");
-      return await offlineCreateTemperatureHumidity(data);
-    } else {
-      console.log("Modo online: criando temperatura/umidade na API");
-      return await createTemperatureHumidity(data);
-    }
-  } catch (error) {
-    console.log("Erro na API, usando modo offline:", error.message);
-    return await offlineCreateTemperatureHumidity(data);
-  }
+  return createHybridRecord({ type: "CREATE_TEMPERATURE_HUMIDITY", table: "temperature_humidity", data, onlineCreate: createTemperatureHumidity, offlineCreate: offlineCreateTemperatureHumidity });
 };
 
 export const hybridUpdateTemperatureHumidity = async (data, id) => {
   try {
-    if (isOfflineMode()) {
-      console.log("Modo offline: atualizando temperatura/umidade localmente");
-      return await offlineUpdateTemperatureHumidity(data, id);
-    } else {
-      console.log("Modo online: atualizando temperatura/umidade na API");
-      return await updateTemperatureHumidity(data, id);
+    if (!syncService.isConnected()) {
+      const result = await offlineUpdateTemperatureHumidity(data, id);
+      await syncService.addPendingOperation("UPDATE_TEMPERATURE_HUMIDITY", data, id);
+      return result;
     }
+    return await cacheResponse('temperature_humidity', await updateTemperatureHumidity(data, id), data.beehiveId);
   } catch (error) {
-    console.log("Erro na API, usando modo offline:", error.message);
-    return await offlineUpdateTemperatureHumidity(data, id);
+    if (error.response) throw error;
+    const result = await offlineUpdateTemperatureHumidity(data, id);
+    await syncService.addPendingOperation("UPDATE_TEMPERATURE_HUMIDITY", data, id);
+    return result;
   }
 };
 
 export const hybridDeleteTemperatureHumidity = async (id) => {
   try {
-    if (isOfflineMode()) {
-      console.log("Modo offline: removendo temperatura/umidade localmente");
-      return await offlineDeleteTemperatureHumidity(id);
-    } else {
-      console.log("Modo online: removendo temperatura/umidade na API");
-      return await deleteTemperatureHumidity(id);
+    if (!syncService.isConnected()) {
+      const result = await offlineDeleteTemperatureHumidity(id);
+      await syncService.addPendingOperation("DELETE_TEMPERATURE_HUMIDITY", null, id);
+      return result;
     }
+    const result = await deleteTemperatureHumidity(id);
+    await removeCached('temperature_humidity', id);
+    return result;
   } catch (error) {
-    console.log("Erro na API, usando modo offline:", error.message);
-    return await offlineDeleteTemperatureHumidity(id);
+    if (error.response) throw error;
+    const result = await offlineDeleteTemperatureHumidity(id);
+    await syncService.addPendingOperation("DELETE_TEMPERATURE_HUMIDITY", null, id);
+    return result;
   }
-}; 
+};

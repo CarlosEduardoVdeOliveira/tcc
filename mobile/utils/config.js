@@ -1,37 +1,34 @@
-import { Platform } from 'react-native';
+import { Platform } from "react-native";
+import NetInfo from "@react-native-community/netinfo";
 
-// Configuração da API
+// BUG FIX: IP hardcoded no api.js e constants/config.js — centralizado aqui
 export const API_CONFIG = {
-  // Para Android Emulator
-  ANDROID_EMULATOR: "http://10.0.2.2:3000/api/v1",
-  
-  // Para iOS Simulator
-  IOS_SIMULATOR: "http://localhost:3000/api/v1",
-  
-  // Para dispositivo físico (IP da sua máquina)
-  PHYSICAL_DEVICE: "http://192.168.15.22:3000/api/v1",
-  
-  // Para desenvolvimento web
-  WEB: "http://localhost:3000/api/v1",
-  
-  // Para teste local (se o servidor estiver rodando na mesma máquina)
-  LOCAL: "http://localhost:3000/api/v1",
+  ANDROID_EMULATOR: "http://10.0.2.2:3333/api/v1",
+  IOS_SIMULATOR: "http://localhost:3333/api/v1",
+  // Para dispositivo físico: altere o IP abaixo para o IP da sua máquina
+  PHYSICAL_DEVICE: "http://192.168.15.22:3333/api/v1",
+  WEB: "http://localhost:3333/api/v1",
 };
 
-// Função para obter a URL correta baseada na plataforma
 export const getApiUrl = () => {
   const platform = Platform.OS;
-  console.log("Plataforma detectada:", platform);
-  
-  let url;
-  if (platform === 'android') {
-    url = API_CONFIG.ANDROID_EMULATOR;
-  } else if (platform === 'ios') {
-    url = API_CONFIG.IOS_SIMULATOR;
-  } else {
-    url = API_CONFIG.WEB;
-  }
-  
-  console.log("URL da API configurada:", url);
-  return url;
+  if (platform === "android") return API_CONFIG.ANDROID_EMULATOR;
+  if (platform === "ios") return API_CONFIG.IOS_SIMULATOR;
+  return API_CONFIG.WEB;
+};
+
+// BUG FIX: isOfflineMode era importada de config mas não existia — agora verifica conectividade real
+let _isOffline = false;
+
+// Atualizar estado de conectividade automaticamente
+if (typeof NetInfo !== "undefined") {
+  NetInfo.addEventListener((state) => {
+    _isOffline = !(state.isConnected && state.isInternetReachable !== false);
+  });
+}
+
+export const isOfflineMode = () => _isOffline;
+
+export const setOfflineMode = (value) => {
+  _isOffline = value;
 };

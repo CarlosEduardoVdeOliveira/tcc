@@ -1,74 +1,50 @@
-import { isOfflineMode } from "../utils/config.js";
-import {
-  createDisease,
-  deleteDisease,
-  getDisease,
-  updateDisease
-} from "./diseaseApi.js";
-import {
-  offlineCreateDisease,
-  offlineDeleteDisease,
-  offlineGetDisease,
-  offlineUpdateDisease
-} from "./offlineApi.js";
+import { offlineCreateDisease, offlineDeleteDisease, offlineGetDisease, offlineUpdateDisease } from "./offlineApi.js";
+import { createDisease, deleteDisease, getDisease, updateDisease } from "./diseaseApi.js";
+import syncService from "../utils/syncService.js";
+import { cacheResponse, removeCached } from "./offlineCache.js";
+import { createHybridRecord } from "./hybridCreate.js";
 
-// API híbrida para doenças
 export const hybridGetDisease = async (beehiveId) => {
   try {
-    if (isOfflineMode()) {
-      console.log("Modo offline: buscando doenças localmente");
-      return await offlineGetDisease(beehiveId);
-    } else {
-      console.log("Modo online: buscando doenças da API");
-      return await getDisease(beehiveId);
-    }
-  } catch (error) {
-    console.log("Erro na API, usando modo offline:", error.message);
-    return await offlineGetDisease(beehiveId);
-  }
+    if (!syncService.isConnected()) return await offlineGetDisease(beehiveId);
+    return await cacheResponse('diseases', await getDisease(beehiveId), beehiveId);
+  } catch (error) { if (error.response) throw error; return await offlineGetDisease(beehiveId); }
 };
 
 export const hybridCreateDisease = async (data) => {
-  try {
-    if (isOfflineMode()) {
-      console.log("Modo offline: criando doença localmente");
-      return await offlineCreateDisease(data);
-    } else {
-      console.log("Modo online: criando doença na API");
-      return await createDisease(data);
-    }
-  } catch (error) {
-    console.log("Erro na API, usando modo offline:", error.message);
-    return await offlineCreateDisease(data);
-  }
+  return createHybridRecord({ type: "CREATE_DISEASE", table: "diseases", data, onlineCreate: createDisease, offlineCreate: offlineCreateDisease });
 };
 
 export const hybridUpdateDisease = async (data, id) => {
   try {
-    if (isOfflineMode()) {
-      console.log("Modo offline: atualizando doença localmente");
-      return await offlineUpdateDisease(data, id);
-    } else {
-      console.log("Modo online: atualizando doença na API");
-      return await updateDisease(data, id);
+    if (!syncService.isConnected()) {
+      const result = await offlineUpdateDisease(data, id);
+      await syncService.addPendingOperation("UPDATE_DISEASE", data, id);
+      return result;
     }
+    return await cacheResponse('diseases', await updateDisease(data, id), data.beehiveId);
   } catch (error) {
-    console.log("Erro na API, usando modo offline:", error.message);
-    return await offlineUpdateDisease(data, id);
+    if (error.response) throw error;
+    const result = await offlineUpdateDisease(data, id);
+    await syncService.addPendingOperation("UPDATE_DISEASE", data, id);
+    return result;
   }
 };
 
 export const hybridDeleteDisease = async (id) => {
   try {
-    if (isOfflineMode()) {
-      console.log("Modo offline: removendo doença localmente");
-      return await offlineDeleteDisease(id);
-    } else {
-      console.log("Modo online: removendo doença na API");
-      return await deleteDisease(id);
+    if (!syncService.isConnected()) {
+      const result = await offlineDeleteDisease(id);
+      await syncService.addPendingOperation("DELETE_DISEASE", null, id);
+      return result;
     }
+    const result = await deleteDisease(id);
+    await removeCached('diseases', id);
+    return result;
   } catch (error) {
-    console.log("Erro na API, usando modo offline:", error.message);
-    return await offlineDeleteDisease(id);
+    if (error.response) throw error;
+    const result = await offlineDeleteDisease(id);
+    await syncService.addPendingOperation("DELETE_DISEASE", null, id);
+    return result;
   }
-}; 
+};
